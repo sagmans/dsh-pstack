@@ -1,0 +1,3 @@
+- insert:
+    - id: sagmans-pstack
+      name: '@sagmans/dsh-pstack'

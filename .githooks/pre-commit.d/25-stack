@@ -1,0 +1,83 @@
+#!/usr/bin/env bash
+# Format-checks and lints staged shell scripts via scripts/stack-checks.sh
+# in an isolated checkout of the staged index, so partial `git add -p` commits
+# and script deletions are judged strictly by what is about to be committed.
+set -euo pipefail
+
+readonly CHECK_TIMEOUT_SECONDS=120
+readonly REQUIRED_INDEX_SCRIPTS=(scripts/stack-checks.sh .githooks/lib/tools.sh)
+readonly SHELL_CHECKOUT_SPECS=(
+	mise.toml
+	scripts/
+	.githooks/lib/tools.sh
+	'.githooks/*.d/*'
+	':(icase)*.sh'
+	':(icase)*.bash'
+)
+
+# Helpers (staged_git, run_with_timeout) from .githooks/lib.
+# shellcheck source=/dev/null
+. "${HOOK_HELPERS:?run from .githooks (scripts/setup-hooks)}"
+
+readonly TIMEOUT_STATUS="${TIMEOUT_EXIT_STATUS:-124}"
+
+scratch=$(mktemp -d "${TMPDIR:-/tmp}/hook-stack.XXXXXX") || exit 1
+# Remove only the mktemp directory this hook created, never a computed parent.
+cleanup() {
+	case "$scratch" in
+	*/hook-stack.*) rm -rf -- "$scratch" ;;
+	esac
+}
+trap cleanup EXIT
+trap 'cleanup; exit 130' INT
+trap 'cleanup; exit 143' TERM
+
+run_commit_step() {
+	local name="$1" started rc
+	shift
+	started=$(date +%s)
+	rc=0
+	run_with_timeout "$CHECK_TIMEOUT_SECONDS" "$@" || rc=$?
+	if [ "$rc" -eq "$TIMEOUT_STATUS" ]; then
+		echo "❌ Commit rejected: step '$name' timed out after $(($(date +%s) - started))s (limit ${CHECK_TIMEOUT_SECONDS}s)" >&2
+	fi
+	return "$rc"
+}
+
+staged_list="$scratch/staged"
+staged_git diff --cached --name-only -z >"$staged_list" || exit 1
+[ -s "$staged_list" ] || exit 0
+
+stage_list="$scratch/stage"
+staged_git ls-files --stage >"$stage_list" || exit 1
+symlink_rc=0
+grep -q '^120000 ' "$stage_list" || symlink_rc=$?
+if [ "$symlink_rc" -eq 0 ]; then
+	echo "pre-commit: $(basename -- "$0"): staged symlinks are not allowed" >&2
+	exit 1
+elif [ "$symlink_rc" -ne 1 ]; then
+	echo "pre-commit: $(basename -- "$0"): failed to inspect staged index" >&2
+	exit 1
+fi
+
+staged_git checkout-index -f --prefix="$scratch/probe/" -- "${REQUIRED_INDEX_SCRIPTS[@]}" || {
+	echo "pre-commit: $(basename -- "$0"): required stack check scripts missing from staged index" >&2
+	exit 1
+}
+targets=$(cd "$scratch/probe" && bash scripts/stack-checks.sh staged-targets "$staged_list") || exit 1
+[ -n "$targets" ] || exit 0
+if [ "$targets" != 'sh' ]; then
+	echo "pre-commit: $(basename -- "$0"): unexpected stack target '$targets'" >&2
+	exit 1
+fi
+
+mkdir -p "$scratch/root"
+shell_paths="$scratch/shell-paths"
+staged_git ls-files -z -- "${SHELL_CHECKOUT_SPECS[@]}" >"$shell_paths" || exit 1
+xargs -0 env GIT_INDEX_FILE="$PROJECT_HOOK_INDEX_FILE" git checkout-index -f --prefix="$scratch/root/" -- <"$shell_paths" || exit 1
+
+run_in_root() {
+	(cd "$scratch/root" && "$@")
+}
+
+run_commit_step 'shell lint' run_in_root bash scripts/stack-checks.sh sh || exit 1

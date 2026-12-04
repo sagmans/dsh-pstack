@@ -1,0 +1,7 @@
+// Ignore immutable upstream pstack Markdown mirrored verbatim from
+// cursor/plugins/pstack and verified by SHA-256 in upstream.lock.json.
+// Repository-authored Markdown (README.md, AGENTS.md, NOTICE.md, adapter/)
+// remains strictly linted under .githooks/lib/markdownlint.jsonc.
+{
+  "ignores": ["upstream/**"]
+}

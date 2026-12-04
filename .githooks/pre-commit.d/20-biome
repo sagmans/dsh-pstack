@@ -1,0 +1,37 @@
+#!/bin/sh
+# Lints and format-checks staged files with Biome against the staged index,
+# so partial `git add -p` commits are judged strictly by what will be committed.
+# A missing Biome installation blocks the commit (fail closed).
+set -eu
+
+# Helpers (staged_git, pushed_shas, at_sha) from .githooks/lib.
+# shellcheck source=/dev/null
+. "${HOOK_HELPERS:?run from .githooks (scripts/setup-hooks)}"
+
+CONFIG='biome.json'
+top=$(git rev-parse --show-toplevel)
+biome="$top/node_modules/.bin/biome"
+if [ ! -x "$biome" ]; then
+	echo "pre-commit: $(basename -- "$0"): Biome is not installed; run pnpm install" >&2
+	exit 1
+fi
+
+tmp=$(mktemp -d "${TMPDIR:-/tmp}/hook-biome.XXXXXX") || exit 1
+# Remove only the mktemp directory this hook created, never a computed parent.
+cleanup() {
+	case "$tmp" in
+	*/hook-biome.*) rm -rf -- "$tmp" ;;
+	esac
+}
+trap cleanup EXIT
+trap 'cleanup; exit 130' INT
+trap 'cleanup; exit 143' TERM
+
+list="$tmp/staged"
+staged_git diff --cached --name-only --diff-filter=ACMR -z >"$list" || exit 1
+[ -s "$list" ] || exit 0
+
+xargs -0 env GIT_INDEX_FILE="$PROJECT_HOOK_INDEX_FILE" git checkout-index --prefix="$tmp/root/" -- <"$list" || exit 1
+staged_git checkout-index -f --prefix="$tmp/root/" -- "$CONFIG" || exit 1
+(cd "$tmp/root" && xargs -0 "$biome" check --vcs-enabled=false --error-on-warnings \
+	--diagnostic-level=warn --no-errors-on-unmatched --files-ignore-unknown=true -- <"$list")

@@ -1,0 +1,102 @@
+#!/usr/bin/env bash
+# Runs full repo checks (pinned tool floors, Biome, shellcheck/shfmt, typecheck,
+# build, upstream integrity, privacy, harness matrix, real DSH smoke suite),
+# registry signature verification, forced online dependency audit, harness
+# registry verification, and whole-tree SAST on each pushed commit. These hooks
+# are the only gate: no hosted workflow runs PR checks.
+set -euo pipefail
+DSH_TELEMETRY_DISABLED=1
+export DSH_TELEMETRY_DISABLED
+
+readonly NETWORK_TIMEOUT_SECONDS=120
+readonly INSTALL_TIMEOUT_SECONDS=300
+readonly CHECK_TIMEOUT_SECONDS=600
+readonly SAST_TIMEOUT_SECONDS=300
+readonly SEMGREP_MIN_VERSION='1.182.0'
+readonly SEMGREP_INSTALL_HINT='install semgrep (https://semgrep.dev/docs/getting-started/), e.g. brew install semgrep'
+
+# Helpers (pushed_shas, at_sha, run_step) and require_tool from .githooks/lib.
+# shellcheck source=/dev/null
+. "${HOOK_HELPERS:?run from .githooks (scripts/setup-hooks)}"
+LIB_DIR="$(dirname -- "$HOOK_HELPERS")"
+# shellcheck source=/dev/null
+. "$LIB_DIR/tools.sh"
+readonly SAST_RULES="$LIB_DIR/semgrep"
+
+# Run whole-tree semgrep inside its own subshell so the EXIT trap always fires
+# even when invoked inside at_sha's detached-worktree subshell.
+sast_full() (
+	# Non-local inside this subshell: macOS bash 3.2 pops function locals before
+	# running EXIT traps on exit, which would trigger set -u and skip cleanup.
+	sast_list=''
+	# Remove only the mktemp file created by this subshell, never a computed parent.
+	# shellcheck disable=SC2329 # invoked by trap
+	cleanup_sast_list() {
+		case "$sast_list" in
+		*/pre-push-sast.*) rm -f -- "$sast_list" ;;
+		esac
+	}
+	trap cleanup_sast_list EXIT
+	trap 'cleanup_sast_list; exit 130' INT
+	trap 'cleanup_sast_list; exit 143' TERM
+
+	require_tool 'pre-push-sast' semgrep "$SEMGREP_MIN_VERSION" "$SEMGREP_INSTALL_HINT" semgrep --version || return 1
+	sast_list=$(mktemp "${TMPDIR:-/tmp}/pre-push-sast.XXXXXX") || return 1
+	if ! git ls-files -z -- \
+		':(icase)*.js' ':(icase)*.jsx' ':(icase)*.mjs' ':(icase)*.cjs' \
+		':(icase)*.ts' ':(icase)*.tsx' ':(icase)*.mts' ':(icase)*.cts' \
+		':(icase)*.py' ':(icase)*.go' ':(icase)*.sh' ':(icase)*.bash' \
+		':(icase,glob)**/Dockerfile*' \
+		scripts/setup-hooks '.githooks/*.d/*' \
+		':!upstream/**' ':!.githooks/lib/**' \
+		>"$sast_list"; then
+		return 1
+	fi
+	if [ ! -s "$sast_list" ]; then
+		return 0
+	fi
+	# shellcheck disable=SC2329 # invoked by name via run_step
+	sast_scan() {
+		SEMGREP_SEND_METRICS=off SEMGREP_ENABLE_VERSION_CHECK=0 \
+			xargs -0 semgrep scan --config "$SAST_RULES" --error --metrics=off \
+			--disable-version-check --quiet -- <"$sast_list"
+	}
+	run_step semgrep "$SAST_TIMEOUT_SECONDS" sast_scan
+)
+
+checks() {
+	run_step 'npm audit signatures' "$NETWORK_TIMEOUT_SECONDS" npm audit signatures || return 1
+	run_step 'pnpm run check' "$CHECK_TIMEOUT_SECONDS" pnpm run check || return 1
+	run_step 'pnpm audit' "$NETWORK_TIMEOUT_SECONDS" pnpm audit --audit-level high --config.offline=false --config.audit=true || return 1
+	run_step 'harness registry check' "$NETWORK_TIMEOUT_SECONDS" node tools/harness-matrix.mjs --check-registry || return 1
+	sast_full || return 1
+}
+
+top=$(git rev-parse --show-toplevel)
+# Ensure dependencies strictly match the pushed commit's lockfile: in a
+# temporary worktree install frozen deps; in place verify node_modules is
+# synchronized offline so a stale install after rebase never slips through.
+install_deps() {
+	[ -f pnpm-lock.yaml ] || return 0
+	if [ "$(pwd -P)" != "$(CDPATH='' cd -- "$top" && pwd -P)" ]; then
+		run_step 'pnpm install' "$INSTALL_TIMEOUT_SECONDS" pnpm install --frozen-lockfile >/dev/null || return 1
+	else
+		run_step 'pnpm sync check' "$INSTALL_TIMEOUT_SECONDS" pnpm install --frozen-lockfile --offline >/dev/null || return 1
+	fi
+}
+
+# at_sha runs this with set -e off, so every step returns on failure.
+run_at() {
+	install_deps || return 1
+	checks || return 1
+}
+
+# Each pushed commit is verified as pushed; iterate with `for`, never `| while`.
+shas=$(pushed_shas <"$HOOK_STDIN_FILE") || exit 1
+for pp_commit in $shas; do
+	echo "pre-push: $(basename -- "$0"): checking $pp_commit" >&2
+	if ! at_sha "$pp_commit" run_at; then
+		echo "pre-push: $(basename -- "$0"): checks failed for $pp_commit" >&2
+		exit 1
+	fi
+done

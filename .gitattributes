@@ -1,0 +1,6 @@
+# Upstream pstack text under upstream/ is a verbatim, byte-for-byte mirror of
+# official cursor/plugins/pstack verified by SHA-256 checksums in
+# upstream.lock.json. Modifying trailing spaces or EOF newlines would break
+# upstream immutability and lockfile hashes, so disable git whitespace checks
+# strictly for upstream/** while keeping all repository-authored files strict.
+upstream/** -whitespace
