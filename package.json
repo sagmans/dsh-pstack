@@ -37,7 +37,7 @@
   ],
   "engines": {
     "node": ">=24.21.0",
-    "dsh": ">=0.2.2-rc.1 <0.3.0-0"
+    "dsh": ">=0.2.2-rc.1 <0.3.0-0 || >=0.3.0-rc.1 <0.4.0-0"
   },
   "packageManager": "pnpm@12.4.2",
   "dsh": {
@@ -45,9 +45,10 @@
       "patch": "./cordis.patch.yml"
     },
     "compatibility": {
-      "dsh": ">=0.2.2-rc.1 <0.3.0-0",
+      "dsh": ">=0.2.2-rc.1 <0.3.0-0 || >=0.3.0-rc.1 <0.4.0-0",
       "dshReleases": {
-        "0.2.2-rc.5": "compatible"
+        "0.2.2-rc.5": "compatible",
+        "0.3.0-rc.2": "compatible"
       }
     }
   },
@@ -65,37 +66,38 @@
     "check": "pnpm run check:tools && pnpm run lint && pnpm run lint:sh && pnpm run typecheck && pnpm run build && pnpm run integrity && pnpm run privacy && pnpm run harness-matrix && pnpm run smoke"
   },
   "peerDependencies": {
-    "@deepseek-ai/cordis": ">=4.0.5 <4.2.0-0",
-    "@deepseek-ai/dsh-skill": ">=0.2.2-rc.1 <0.3.0-0"
+    "@deepseek-ai/cordis": ">=4.0.5 <4.3.0-0",
+    "@deepseek-ai/dsh-skill": ">=0.2.2-rc.1 <0.3.0-0 || >=0.3.0-rc.1 <0.4.0-0"
   },
   "devDependencies": {
     "@biomejs/biome": "2.3.8",
-    "@deepseek-ai/cordis": "4.1.0",
-    "@deepseek-ai/dsh-agent": "0.2.2-rc.5",
-    "@deepseek-ai/dsh-agent-team": "0.2.2-rc.5",
-    "@deepseek-ai/dsh-attachment": "0.2.2-rc.5",
-    "@deepseek-ai/dsh-error": "0.2.2-rc.5",
-    "@deepseek-ai/dsh-fs": "0.2.2-rc.5",
-    "@deepseek-ai/dsh-home-paths": "0.2.2-rc.5",
-    "@deepseek-ai/dsh-llm": "0.2.2-rc.5",
-    "@deepseek-ai/dsh-sandbox": "0.2.2-rc.5",
-    "@deepseek-ai/dsh-scope": "0.2.2-rc.5",
-    "@deepseek-ai/dsh-session": "0.2.2-rc.5",
-    "@deepseek-ai/dsh-session-persistence": "0.2.2-rc.5",
-    "@deepseek-ai/dsh-session-projection": "0.2.2-rc.5",
-    "@deepseek-ai/dsh-skill": "0.2.2-rc.5",
-    "@deepseek-ai/dsh-skill-filesystem": "0.2.2-rc.5",
-    "@deepseek-ai/dsh-storage": "0.2.2-rc.5",
-    "@deepseek-ai/dsh-storage-domain": "0.2.2-rc.5",
-    "@deepseek-ai/dsh-subagent": "0.2.2-rc.5",
-    "@deepseek-ai/dsh-system-prompt": "0.2.2-rc.5",
-    "@deepseek-ai/dsh-tool-agent-team": "0.2.2-rc.5",
-    "@deepseek-ai/dsh-tool-skill": "0.2.2-rc.5",
-    "@deepseek-ai/dsh-tools": "0.2.2-rc.5",
-    "@deepseek-ai/dsh-user-approval": "0.2.2-rc.5",
-    "@deepseek-ai/dsh-util-time": "0.2.2-rc.5",
-    "@deepseek-ai/dsh-working-directory": "0.2.2-rc.5",
-    "@deepseek-ai/dsh-workspace": "0.2.2-rc.5",
+    "@deepseek-ai/cordis": "4.2.0",
+    "@deepseek-ai/dsh-agent": "0.3.0-rc.2",
+    "@deepseek-ai/dsh-agent-team": "0.3.0-rc.2",
+    "@deepseek-ai/dsh-attachment": "0.3.0-rc.2",
+    "@deepseek-ai/dsh-error": "0.3.0-rc.2",
+    "@deepseek-ai/dsh-fs": "0.3.0-rc.2",
+    "@deepseek-ai/dsh-home-paths": "0.3.0-rc.2",
+    "@deepseek-ai/dsh-llm": "0.3.0-rc.2",
+    "@deepseek-ai/dsh-sandbox": "0.3.0-rc.2",
+    "@deepseek-ai/dsh-scope": "0.3.0-rc.2",
+    "@deepseek-ai/dsh-session": "0.3.0-rc.2",
+    "@deepseek-ai/dsh-session-persistence": "0.3.0-rc.2",
+    "@deepseek-ai/dsh-session-projection": "0.3.0-rc.2",
+    "@deepseek-ai/dsh-skill": "0.3.0-rc.2",
+    "@deepseek-ai/dsh-skill-filesystem": "0.3.0-rc.2",
+    "@deepseek-ai/dsh-storage": "0.3.0-rc.2",
+    "@deepseek-ai/dsh-storage-domain": "0.3.0-rc.2",
+    "@deepseek-ai/dsh-subagent": "0.3.0-rc.2",
+    "@deepseek-ai/dsh-system-prompt": "0.3.0-rc.2",
+    "@deepseek-ai/dsh-tool-agent-team": "0.3.0-rc.2",
+    "@deepseek-ai/dsh-tool-registry-native": "0.3.0-rc.2",
+    "@deepseek-ai/dsh-tool-skill": "0.3.0-rc.2",
+    "@deepseek-ai/dsh-tools": "0.3.0-rc.2",
+    "@deepseek-ai/dsh-user-approval": "0.3.0-rc.2",
+    "@deepseek-ai/dsh-util-time": "0.3.0-rc.2",
+    "@deepseek-ai/dsh-working-directory": "0.3.0-rc.2",
+    "@deepseek-ai/dsh-workspace": "0.3.0-rc.2",
     "@types/node": "24.10.1",
     "typescript": "5.9.3"
   }

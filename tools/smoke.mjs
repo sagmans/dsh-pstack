@@ -28,6 +28,7 @@ import SkillRegistry, { isModelInvocable, isUserInvocable } from '@deepseek-ai/d
 import * as skillFilesystemPlugin from '@deepseek-ai/dsh-skill-filesystem';
 import SystemPromptService from '@deepseek-ai/dsh-system-prompt';
 import * as toolAgentTeamPlugin from '@deepseek-ai/dsh-tool-agent-team';
+import * as toolRegistryNativePlugin from '@deepseek-ai/dsh-tool-registry-native';
 import * as toolSkillPlugin from '@deepseek-ai/dsh-tool-skill';
 import ToolRegistry from '@deepseek-ai/dsh-tools';
 import { parseSkillMarkdown } from '../dist/frontmatter.js';
@@ -50,8 +51,11 @@ function registerHostShims(ctx, workspaceDir) {
     ctx.provide(serviceName);
     ctx.set(serviceName, impl);
   };
-  provideService('agents', {});
-  provideService('workingDirectory', { ensure: async () => workspaceDir });
+  provideService('agents', { list: () => [] });
+  provideService('workingDirectory', {
+    ensure: async () => workspaceDir,
+    host: () => undefined,
+  });
   provideService('subagents', {});
   provideService('sessionProjections', { register: () => ({ read: () => undefined }) });
   provideService('sessions', {});
@@ -364,6 +368,7 @@ async function main() {
     await ctx.plugin(SystemPromptService);
     await ctx.plugin(SkillRegistry);
     await ctx.plugin(ToolRegistry);
+    await ctx.plugin(toolRegistryNativePlugin);
     await ctx.plugin(toolSkillPlugin);
     const pstackFork = ctx.plugin(pstackPlugin, { rolesPath });
     await pstackFork;

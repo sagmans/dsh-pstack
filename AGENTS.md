@@ -26,14 +26,18 @@ Repository guidance for `@sagmans/dsh-pstack`.
 
 ## Compatibility contract
 
-- Maintain a bounded semver range with a `-0` upper ceiling
-  (`>=0.2.2-rc.1 <0.3.0-0`) identically across `engines.dsh`,
-  `dsh.compatibility.dsh`, and every `@deepseek-ai/dsh*` peer dependency.
+- Maintain a bounded semver range with a `-0` upper ceiling per line
+  (`>=0.2.2-rc.1 <0.3.0-0 || >=0.3.0-rc.1 <0.4.0-0`) identically across
+  `engines.dsh`, `dsh.compatibility.dsh`, and every `@deepseek-ai/dsh*` peer
+  dependency.
 - Never pin a single runtime version in `engines.dsh` or peers, and never
   target alpha channels.
 - Compile `devDependencies` against one verified DSH release listed in
   `dsh.compatibility.dshReleases`, using only the targeted DSH packages needed
-  so `pnpm audit` and `osv-scanner` stay clean with zero waivers.
+  so `pnpm audit` and `osv-scanner` stay clean with zero vulnerability waivers;
+  any temporary release-age exemption for a newly published verified release
+  must list exact locked versions with its removal timestamp in
+  `pnpm-workspace.yaml`.
 - `node tools/harness-matrix.mjs` enforces this matrix offline; `pre-push`
   additionally runs `--check-registry`.
 

@@ -126,7 +126,8 @@ function checkRangeShape(compatibility, problems) {
     );
     return undefined;
   }
-  for (const { lower, upper, lowerRaw, upperRaw } of alternatives) {
+  for (const alternative of alternatives) {
+    const { lower, upper, lowerRaw, upperRaw } = alternative;
     if (FORBIDDEN_CHANNEL_PATTERN.test(lowerRaw) || FORBIDDEN_CHANNEL_PATTERN.test(upperRaw)) {
       problems.push(
         `dsh.compatibility.dsh must not target alpha channels: >=${lowerRaw} <${upperRaw}`,
@@ -138,8 +139,10 @@ function checkRangeShape(compatibility, problems) {
       );
     }
     const nextLinePrerelease = `${upper.numbers.join('.')}-rc.1`;
-    if (satisfiesRange(alternatives, nextLinePrerelease, true)) {
-      problems.push(`range ${compatibility} unexpectedly admits ${nextLinePrerelease}`);
+    if (satisfiesRange([alternative], nextLinePrerelease, true)) {
+      problems.push(
+        `range alternative >=${lowerRaw} <${upperRaw} unexpectedly admits ${nextLinePrerelease}`,
+      );
     }
     if (lower.prerelease.length > 0) {
       const sameLineAlpha = `${lower.numbers.join('.')}-alpha.1`;
