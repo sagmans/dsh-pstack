@@ -28,7 +28,11 @@ const ALTERNATIVE_SEPARATOR = '||';
 const LOWEST_PRERELEASE = 0;
 const FORBIDDEN_CHANNEL_PATTERN = /(?:^|\.)alpha(?:\.|$)/iu;
 const REGISTRY_URL = 'https://registry.npmjs.org/@deepseek-ai%2Fdsh';
-const REGISTRY_TIMEOUT_MS = 15_000;
+const REGISTRY_TIMEOUT_MS = 30_000;
+const WORKSPACE_FILE = 'pnpm-workspace.yaml';
+const RELEASE_AGE_PATTERN = /^minimumReleaseAge:\s*(\d+)\s*$/mu;
+const ISO_TIMESTAMP_PATTERN = /^\d{4}-\d{2}-\d{2}T/u;
+const MS_PER_MINUTE = 60_000;
 
 /** Filters an object map to `@deepseek-ai/dsh` and `@deepseek-ai/dsh-*` entries. */
 function harnessEntries(table) {
@@ -237,6 +241,37 @@ function checkCompiledDevDeps(manifest, releases, problems) {
   return [...versions];
 }
 
+/**
+ * Computes the end of the release-age quarantine window for a publish timestamp,
+ * returning undefined on unread policy or invalid timestamps so callers fail closed.
+ */
+function releaseAgeEnd(publishedAt) {
+  const age = RELEASE_AGE_PATTERN.exec(readFileSync(resolve(ROOT, WORKSPACE_FILE), 'utf8'));
+  if (age === null || Number(age[1]) <= 0) return undefined;
+  if (typeof publishedAt !== 'string' || !ISO_TIMESTAMP_PATTERN.test(publishedAt)) {
+    return undefined;
+  }
+  const published = Date.parse(publishedAt);
+  if (Number.isNaN(published)) return undefined;
+  return published + Number(age[1]) * MS_PER_MINUTE;
+}
+
+/** Records a problem unless an unverified latest is still inside release-age quarantine. */
+function checkUnverifiedLatest(latest, publishedAt, problems) {
+  const ageEnd = releaseAgeEnd(publishedAt);
+  if (ageEnd === undefined) {
+    problems.push(`cannot read the release-age window for ${latest}`);
+    return;
+  }
+  if (Date.now() < ageEnd) {
+    console.log(
+      `harness-matrix: registry latest ${latest} is not verified; the bump is due when its release-age window ends at ${new Date(ageEnd).toISOString()}`,
+    );
+    return;
+  }
+  problems.push(`npm latest @deepseek-ai/dsh is ${latest}, which is not verified in dshReleases`);
+}
+
 /** Queries npm registry dist-tags with an explicit timeout to ensure latest DSH is verified. */
 async function checkRegistryLatest(releases, problems) {
   let metadata;
@@ -261,7 +296,7 @@ async function checkRegistryLatest(releases, problems) {
     return;
   }
   if (!releases.includes(latest)) {
-    problems.push(`npm latest @deepseek-ai/dsh is ${latest}, which is not verified in dshReleases`);
+    checkUnverifiedLatest(latest, metadata?.time?.[latest], problems);
     return;
   }
   console.log(`harness-matrix: registry latest ${latest} is verified`);
