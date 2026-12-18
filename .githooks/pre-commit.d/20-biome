@@ -4,11 +4,12 @@
 # A missing Biome installation blocks the commit (fail closed).
 set -eu
 
-# Helpers (staged_git, pushed_shas, at_sha) from .githooks/lib.
+# Helpers (staged_git, run_step) from .githooks/lib.
 # shellcheck source=/dev/null
 . "${HOOK_HELPERS:?run from .githooks (scripts/setup-hooks)}"
 
 CONFIG='biome.json'
+CHECK_TIMEOUT_SECONDS=120
 top=$(git rev-parse --show-toplevel)
 biome="$top/node_modules/.bin/biome"
 if [ ! -x "$biome" ]; then
@@ -27,11 +28,34 @@ trap cleanup EXIT
 trap 'cleanup; exit 130' INT
 trap 'cleanup; exit 143' TERM
 
+# Refuse staged symlinks before checking anything out of the index so Biome
+# cannot follow a symlink outside the scratch tree, even on typechanges.
+stage_dump="$tmp/stage"
+stage_lines="$tmp/stage-lines"
+staged_git ls-files --stage -z >"$stage_dump" || exit 1
+tr '\n\0' ' \n' <"$stage_dump" >"$stage_lines" || exit 1
+symlink_rc=0
+grep -q '^120000 ' "$stage_lines" || symlink_rc=$?
+if [ "$symlink_rc" -eq 0 ]; then
+	echo "pre-commit: $(basename -- "$0"): staged symlinks are not allowed" >&2
+	exit 1
+elif [ "$symlink_rc" -ne 1 ]; then
+	echo "pre-commit: $(basename -- "$0"): failed to inspect staged index" >&2
+	exit 1
+fi
+
 list="$tmp/staged"
-staged_git diff --cached --name-only --diff-filter=ACMR -z >"$list" || exit 1
+staged_git diff --cached --name-only --diff-filter=ACMRT -z >"$list" || exit 1
 [ -s "$list" ] || exit 0
 
-xargs -0 env GIT_INDEX_FILE="$PROJECT_HOOK_INDEX_FILE" git checkout-index --prefix="$tmp/root/" -- <"$list" || exit 1
+staged_git checkout-index -z --stdin --prefix="$tmp/root/" <"$list" || exit 1
 staged_git checkout-index -f --prefix="$tmp/root/" -- "$CONFIG" || exit 1
-(cd "$tmp/root" && xargs -0 "$biome" check --vcs-enabled=false --error-on-warnings \
-	--diagnostic-level=warn --no-errors-on-unmatched --files-ignore-unknown=true -- <"$list")
+
+# Wrap xargs in a function so run_step's /dev/null stdin does not starve it.
+# shellcheck disable=SC2329 # invoked by name via run_step
+run_biome() {
+	(cd "$tmp/root" && xargs -0 "$biome" check --vcs-enabled=false --error-on-warnings \
+		--diagnostic-level=warn --no-errors-on-unmatched --files-ignore-unknown=true -- <"$list")
+}
+
+run_step 'biome check' "$CHECK_TIMEOUT_SECONDS" run_biome
