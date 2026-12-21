@@ -1,0 +1,3 @@
+{
+  "extends": ".githooks/lib/markdownlint.jsonc"
+}
