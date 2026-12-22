@@ -18,7 +18,7 @@ load time.
 | `engines.node` | `>=24.21.0` |
 | `engines.dsh` | `>=0.2.2-rc.1 <0.3.0-0 \|\| >=0.3.0-rc.1 <0.4.0-0` |
 | `dsh.compatibility.dsh` | `>=0.2.2-rc.1 <0.3.0-0 \|\| >=0.3.0-rc.1 <0.4.0-0` |
-| Verified DSH releases | `0.2.2-rc.5`, `0.3.0-rc.2` |
+| Verified DSH releases | `0.2.2-rc.5`, `0.3.0-rc.2`, `0.3.0-rc.4` |
 | `@deepseek-ai/cordis` peer | `>=4.0.5 <4.3.0-0` |
 | `dsh-skill` peer | `>=0.2.2-rc.1 <0.3.0-0 \|\| >=0.3.0-rc.1 <0.4.0-0` |
 
